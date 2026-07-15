@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flaky Network Assignment Summary</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 40px auto;
+            padding: 0 20px;
+            line-height: 1.6;
+        }
+
+        h1, h2 {
+            color: #222;
+        }
+
+        code {
+            background: #f2f2f2;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .box {
+            background: #f7f7f7;
+            border-left: 4px solid #555;
+            padding: 15px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+
+<h1>Flaky Network Assignment Summary</h1>
+
+<h2>System Architecture</h2>
+<p>
+The system contains a sender and receiver communicating through a hostile UDP relay.
+The sender receives one 160-byte media frame every 20 milliseconds from the harness.
+It forwards packets to the relay, which may drop, delay, duplicate, or reorder them.
+The receiver collects the packets and forwards valid frames to the harness player before
+their playout deadlines.
+</p>
+
+<h2>Sender Design</h2>
+<p>
+The sender transmits every original frame as a normal data packet. It also groups
+consecutive frames into pairs. After both frames of a pair are available, the sender
+creates one recovery packet by XORing their 160-byte payloads.
+</p>
+
+<p>
+The sender packet format contains a one-byte packet type, a four-byte sequence number,
+and a 160-byte payload. A packet type of 0 represents an original frame, while a packet
+type of 1 represents an XOR parity packet.
+</p>
+
+<h2>Receiver Design</h2>
+<p>
+The receiver stores original frames and parity packets according to their sequence
+numbers. Duplicate original packets are ignored. When the receiver has a parity packet
+and exactly one original frame from the corresponding pair, it reconstructs the missing
+frame using XOR.
+</p>
+
+<div class="box">
+    <strong>Recovery rule:</strong><br>
+    If parity = frame A XOR frame B, then:<br>
+    frame B = parity XOR frame A
+</div>
+
+<p>
+Recovered and original frames are converted back into the fixed harness format of a
+four-byte big-endian sequence number followed by the 160-byte payload.
+</p>
+
+<h2>Design Trade-offs</h2>
+<p>
+The redundancy scheme uses approximately 1.55 times the raw stream bandwidth, which
+remains below the required 2.0 times limit. It avoids waiting for retransmission requests,
+which may be too slow because both the request and response would travel through the
+hostile relay.
+</p>
+
+<p>
+The scheme can recover one lost original frame from each protected pair. It cannot recover
+the pair when both original packets are lost, or when the parity and available original
+frame arrive after the deadline.
+</p>
+
+<h2>Testing Results</h2>
+<p>
+The solution was tested using both provided network profiles. Profile A remained valid
+at 60 ms, while Profile B required a larger delay. The selected grading value is:
+</p>
+
+<div class="box">
+    <strong>Selected playout delay: 100 ms</strong>
+</div>
+
+<p>
+At 100 ms on Profile B, the observed deadline-miss rate was 0.80% and the bandwidth
+overhead was approximately 1.55x, satisfying both assignment limits.
+</p>
+
+<h2>Main Limitations</h2>
+<p>
+The main weaknesses are burst losses affecting both packets in a pair and large jitter
+spikes that delay recovery information beyond the required playout deadline.
+</p>
+
+</body>
+</html>
